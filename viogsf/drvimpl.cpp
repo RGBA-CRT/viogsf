@@ -10,6 +10,8 @@
 #include "vbam/gba/Globals.h"
 #include "vbam/gba/Sound.h"
 
+#include "mp2k.h"
+
 void dlog( const char *format, ... )
 {
 	va_list ap;
@@ -113,12 +115,14 @@ static struct
 	unsigned char *rom;
 	unsigned romsize;
 	unsigned entry;
+	uint16_t may_be_song_no;
 } loaderwork = { 0, 0, 0 };
 
 static struct
 {
 	GBASystem core;
 	GSFSoundDriver drv;
+	mp2kChMskHandle mp2k;
 } vba_work = {};
 
 static void load_term(void)
@@ -216,6 +220,15 @@ static int load_map(int level, unsigned char *udata, unsigned usize)
 	{
 		loaderwork.rom = iptr;
 		loaderwork.romsize = isize;
+	}
+
+	if(xsize == 2){
+		// new saptapper
+		loaderwork.may_be_song_no = getdwordle(udata + 12);
+	}else if(xsize == 1){
+		// old sappy
+		loaderwork.may_be_song_no = udata[12];
+
 	}
 	dlog("%s: load ROM: %x, %d bytes\n", __func__, xofs, xsize);
 	return XSF_TRUE;
@@ -514,6 +527,12 @@ int xsf_gen(void *pbuffer, unsigned samples)
 		ret += len;
 	}
 	// dlog("%x: %d samples, ret=%d\n", pbuffer, samples, ret);
+	
+	if(!vba_work.mp2k.inspected){
+		mp2k_search(&vba_work.mp2k, loaderwork.rom, loaderwork.romsize,
+			loaderwork.may_be_song_no, &vba_work.core);
+		vba_work.mp2k.inspected = true;
+	}
 	return ret;
 }
 

@@ -25,6 +25,7 @@ set(SOURCES
 
 	${BASE_DIR}/viogsf/drvimpl.cpp
 	${BASE_DIR}/xsfc/xsfdrv.c
+	${BASE_DIR}/viogsf/mp2k.cpp
 )
 
 set(NOSTDLIBC++_ENABLED ON)
