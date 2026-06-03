@@ -12,6 +12,8 @@
 
 #include "mp2k.h"
 
+void ChMaskInit();
+
 void dlog( const char *format, ... )
 {
 	va_list ap;
@@ -123,6 +125,10 @@ static struct
 	GBASystem core;
 	GSFSoundDriver drv;
 	mp2kChMskHandle mp2k;
+	
+	bool do_channel_mask;
+	uint16_t channel_mask;
+	uint16_t ch_volume;
 } vba_work = {};
 
 static void load_term(void)
@@ -487,6 +493,9 @@ int xsf_start(void *pfile, unsigned bytes)
 	CPUReset(&vba_work.core);
 
 	dlog("start done\n");
+
+	ChMaskInit();
+
 	return XSF_TRUE;
 }
 
@@ -533,6 +542,11 @@ int xsf_gen(void *pbuffer, unsigned samples)
 			loaderwork.may_be_song_no, &vba_work.core);
 		vba_work.mp2k.inspected = true;
 	}
+	if(vba_work.mp2k.enable && vba_work.do_channel_mask){
+		mp2k_channel_mask(&vba_work.mp2k, vba_work.channel_mask, vba_work.ch_volume);
+		vba_work.do_channel_mask = false;
+	}
+  dlog("instance=%p\n", &vba_work.mp2k);
 	return ret;
 }
 
@@ -540,6 +554,34 @@ void xsf_term(void)
 {
 	CPUCleanUp(&vba_work.core);
 	soundShutdown(&vba_work.core);
+	ChMaskInit();
 	load_term();
 }
 
+void ChMaskInit() {
+  mp2k_init(&vba_work.mp2k);
+  vba_work.do_channel_mask = true;
+  vba_work.channel_mask = 0x0000;
+  vba_work.ch_volume = 0x0000;
+}
+
+extern "C" {
+#define __api_attr  __stdcall
+uint32_t __api_attr GetChannelCount() {
+  const uint32_t GBA_HW_SOUND_CHANNEL = 6;  // sq1, 2, WM, noise, PCM1, PCM2
+  return GBA_HW_SOUND_CHANNEL + (vba_work.mp2k.enable ? 16 : 0);
+}
+
+void  __api_attr SetChannelMaskVolume(uint32_t volume) {
+  vba_work.ch_volume = static_cast<uint16_t>(volume >> 16);
+  vba_work.do_channel_mask = true;
+}
+
+void __api_attr SetChannelMask(uint32_t chmask1, uint32_t reserved1, uint32_t reserved2,
+                    uint32_t reserved3) {
+  vba_work.channel_mask = static_cast<uint16_t>(chmask1 & 0xFFFF);
+  vba_work.do_channel_mask = true;
+  dlog("instance=%p\n", &vba_work.mp2k);
+}
+
+}

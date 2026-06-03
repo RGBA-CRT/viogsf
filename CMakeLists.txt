@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.5...3.31)
 
 set(TARGET_NAME viogsf)
 project(${TARGET_NAME} LANGUAGES C CXX)
@@ -51,6 +51,7 @@ add_library(${TARGET_NAME} SHARED ${SOURCES} ${EXTRA_SOURCES})
 target_include_directories(${TARGET_NAME} PRIVATE
 	${BASE_DIR}/
 )
+list(APPEND COMPILE_OPTIONS -DVIOGSF_MOD)
 if(NOT MSVC)
 	list(APPEND COMPILE_OPTIONS -fomit-frame-pointer)
 	list(APPEND COMPILE_OPTIONS -fno-exceptions)

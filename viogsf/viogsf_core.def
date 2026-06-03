@@ -1,3 +1,6 @@
 LIBRARY viogsf
 EXPORTS
-	XSFSetup
+	XSFSetup @1
+	GetChannelCount @2
+	SetChannelMaskVolume @3
+	SetChannelMask @4

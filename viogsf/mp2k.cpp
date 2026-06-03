@@ -175,8 +175,8 @@ uint32_t get_songlist_max(struct mp2kChMskHandle* handle) {
   const struct SongTableEntry* entry;
   for (i = 0; i < SONG_LIST_LIMIT; i++) {
     int ret = get_song_table_entry(handle, i, &entry, false);
-    if(ret > 0 && entry){
-      if(max_ms < entry->ms) max_ms = entry->ms;
+    if (ret > 0 && entry) {
+      if (max_ms < entry->ms) max_ms = entry->ms;
     }
     if (ret < 0) break;
   }
@@ -196,13 +196,14 @@ struct MusicPlayerArea* mp_instance(struct mp2kChMskHandle* handle,
       handle->music_player_table_addr + mp_index * sizeof(MusicPlayerInstances);
   uint32_t mp_area_addr = CPUReadMemoryQuick(handle->gba, read_pointer);
   if (!is_wram_addr(mp_area_addr)) {
-    dlog("%s: MusicPlayer work area is not on RAM. %x[%d]=%x --> %x\n", __func__,
-         handle->music_player_table_addr, mp_index, read_pointer, mp_area_addr);
+    dlog("%s: MusicPlayer work area is not on RAM. %x[%d]=%x --> %x\n",
+         __func__, handle->music_player_table_addr, mp_index, read_pointer,
+         mp_area_addr);
     return NULL;
   }
 
   dlog("%s: MusicPlayerArea. %x[%d]=%x --> %x\n", __func__,
-        handle->music_player_table_addr, mp_index, read_pointer, mp_area_addr);
+       handle->music_player_table_addr, mp_index, read_pointer, mp_area_addr);
   return (struct MusicPlayerArea*)CPUGetAddress(handle->gba, mp_area_addr);
 }
 
@@ -334,6 +335,51 @@ void mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
   }
 }
 
+void mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
+                       uint16_t ch_volume) {
+  if (!handle->enable) {
+    return;
+  }
+  struct MusicPlayerArea* mp = mp_instance(handle, handle->mp_index);
+  if(!mp){
+    return;
+  }
+  if(mp->ident != MP2K_IDENT){
+    dlog("########## %s: ident missmatch. please retry.\n", __func__);
+    return;
+  }
+
+  uint32_t track_count = mp->track_count;
+  uint16_t bitmask = 1;
+  uint32_t track_ptr = mp->tracks;
+  if(!is_wram_addr(track_ptr)){
+    dlog("########## %s: invalid track pointer: %x\n", __func__, track_ptr);
+    return;
+  }
+  if(track_count > 16){
+    dlog("########## %s: too many tracks: %x\n", __func__, track_count);
+    return;
+  }
+  for(size_t i = 0; i<track_count; i++){
+    if(channel_mask & bitmask){
+      uint8_t flag = CPUReadByteQuick(handle->gba, track_ptr);
+      if(flag & 0x80) {
+        CPUWriteByte(handle->gba, track_ptr, flag | 3);
+        
+        CPUWriteByte(handle->gba, track_ptr + 19, ch_volume >> 8);
+      }else{
+        // dlog("track %d is not exist\n", i);
+      }
+    }
+    
+    // dlog("####### %d =============\n", i);
+    // DumpGba(handle->gba, track_ptr, 64);
+    bitmask <<= 1;
+    track_ptr += 80;
+  }
+  dlog("%s: done.\n", __func__);
+}
+
 void Dump(const uint8_t* buf, size_t size, uint32_t adr) {
   if (!buf) {
     dlog("%s: NULL\n", __func__);
@@ -369,4 +415,8 @@ void DumpGba(GBASystem* gba, uint32_t adr, size_t size) {
     ofs += 16;
     dlog("\n");
   } while (ofs < size);
+}
+
+void mp2k_init(struct mp2kChMskHandle* handle) {
+  memset(handle, 0x00, sizeof(struct mp2kChMskHandle));
 }
