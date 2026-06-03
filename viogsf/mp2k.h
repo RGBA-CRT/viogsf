@@ -38,3 +38,9 @@ struct MusicPlayerArea {
   uint32_t unk_D;
   uint32_t unk_E;
 };
+
+struct MusicPlayerInstances {
+  uint32_t mp_area;
+  uint32_t mp_track;
+  uint32_t unk_A;
+};

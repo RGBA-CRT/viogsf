@@ -171,11 +171,16 @@ int get_song_table_entry(struct mp2kChMskHandle* handle, size_t index,
 
 uint32_t get_songlist_max(struct mp2kChMskHandle* handle) {
   uint32_t i = 0;
+  uint16_t max_ms = 0;
+  const struct SongTableEntry* entry;
   for (i = 0; i < SONG_LIST_LIMIT; i++) {
-    int ret = get_song_table_entry(handle, i, NULL, false);
+    int ret = get_song_table_entry(handle, i, &entry, false);
+    if(ret > 0 && entry){
+      if(max_ms < entry->ms) max_ms = entry->ms;
+    }
     if (ret < 0) break;
   }
-  dlog("%s: song=%u\n", __func__, i);
+  dlog("%s: song=%u max_ms=%u\n", __func__, i, max_ms);
   return i;
 }
 
@@ -187,9 +192,18 @@ uint32_t get_songlist_max(struct mp2kChMskHandle* handle) {
 
 struct MusicPlayerArea* mp_instance(struct mp2kChMskHandle* handle,
                                     uint16_t mp_index) {
-  uint32_t mp_addr =
-      handle->music_player_table_addr + mp_index * sizeof(MusicPlayerArea);
-  return (struct MusicPlayerArea*)CPUGetAddress(handle->gba, mp_addr);
+  uint32_t read_pointer =
+      handle->music_player_table_addr + mp_index * sizeof(MusicPlayerInstances);
+  uint32_t mp_area_addr = CPUReadMemoryQuick(handle->gba, read_pointer);
+  if (!is_wram_addr(mp_area_addr)) {
+    dlog("%s: MusicPlayer work area is not on RAM. %x[%d]=%x --> %x\n", __func__,
+         handle->music_player_table_addr, mp_index, read_pointer, mp_area_addr);
+    return NULL;
+  }
+
+  dlog("%s: MusicPlayerArea. %x[%d]=%x --> %x\n", __func__,
+        handle->music_player_table_addr, mp_index, read_pointer, mp_area_addr);
+  return (struct MusicPlayerArea*)CPUGetAddress(handle->gba, mp_area_addr);
 }
 
 void _mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
@@ -211,16 +225,16 @@ void _mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
   }
   handle->m4aSongNumStart_ofs = (intptr_t)found - (intptr_t)rom;
 
-  // 曲セレクト関数末尾の定数エリアからMusicPlayerインスタンスアドレスを取得
+  // m4aSongNumStartのリテラルプールからMusicPlayerインスタンスアドレスを取得
   handle->music_player_table_addr =
-      read_rom_ptr32(rom, romsize, handle->m4aSongNumStart_ofs + 0x24);
-  if (!is_wram_addr(handle->music_player_table_addr)) {
-    dlog("%s: mpInfo addr is not on RAM. %x\n", __func__,
+      CPUReadMemoryQuick(gba, to_rom_adr(handle->m4aSongNumStart_ofs + 0x24));
+  if (!is_rom_addr(handle->music_player_table_addr)) {
+    dlog("%s: MusicPlayerInstance table is not on ROM. %x\n", __func__,
          handle->music_player_table_addr);
     return;
   }
 
-  // 曲セレクト関数末尾の定数エリアからSongTableROMアドレスを取得
+  // m4aSongNumStartのリテラルプールからSongTableROMアドレスを取得
   handle->song_table_addr =
       CPUReadMemoryQuick(gba, to_rom_adr(handle->m4aSongNumStart_ofs + 0x28));
   if (!is_rom_addr(handle->song_table_addr)) {
@@ -282,8 +296,8 @@ void mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
       __func__, handle->m4aSongNumStart_ofs, handle->m4aMPlayVolumeControl_ofs,
       handle->song_table_addr, handle->music_player_table_addr, handle->song_no,
       handle->mp_index);
-  
-  if(handle->enable){
+
+  if (handle->enable) {
     dlog("\nfound m4aSongNumStart:\n");
     DumpGba(gba, to_rom_adr(handle->m4aSongNumStart_ofs),
             sizeof(m4aSongNumStartPattern));
