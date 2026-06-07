@@ -599,12 +599,6 @@ void __api_attr SetChannelMask(uint32_t chmask1, uint32_t reserved1, uint32_t re
 		bit6-21: mp2k 16ch
   */
   vba_work.channel_mask = static_cast<uint16_t>((chmask1>>6) & 0xFFFF);
-
-  /* dwChannelMute:
-		bit0-3: GB sq1, sq2, WM, noise
-		bit4-7: unused
-		bit8-9: pcmA, pcmB
-  */
   dwChannelMute = chmask1 & 0x3F;
   vba_work.do_channel_mask = true;
 }

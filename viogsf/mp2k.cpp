@@ -278,8 +278,8 @@ void _mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
       }
       if (mpa->song_header != st->song_header_adr) {
         dlog(
-            "%s: #### WARNING #### song header missmatch. MusicPlayer[%d]:%x vs "
-            "SongTable[%d]:%x\n",
+            "%s: #### WARNING #### song header missmatch. MusicPlayer[%d]:%x "
+            "vs SongTable[%d]:%x\n",
             __func__, handle->mp_index, mpa->song_header, handle->song_no,
             st->song_header_adr);
         // return;
@@ -340,15 +340,15 @@ void mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
 
 // return: 0=ok, minus=error, other=retry
 int mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
-                       uint16_t ch_volume) {
+                      uint16_t ch_volume) {
   if (!handle->enable) {
     return -1;
   }
   struct MusicPlayerArea* mp = mp_instance(handle, handle->mp_index);
-  if(!mp){
+  if (!mp) {
     return -4;
   }
-  if(mp->ident != MP2K_IDENT){
+  if (mp->ident != MP2K_IDENT) {
     dlog("########## %s: ident missmatch. please retry.\n", __func__);
     return 1;
   }
@@ -356,31 +356,31 @@ int mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
   uint32_t track_count = mp->track_count;
   uint16_t bitmask = 1;
   uint32_t track_ptr = mp->tracks;
-  if(!is_wram_addr(track_ptr)){
+  if (!is_wram_addr(track_ptr)) {
     dlog("########## %s: invalid track pointer: %x\n", __func__, track_ptr);
     return -2;
   }
-  if(track_count > 16){
+  if (track_count > 16) {
     dlog("########## %s: too many tracks: %x\n", __func__, track_count);
     return -3;
   }
 
   uint8_t new_volume = 0;
-  for(size_t i = 0; i<track_count; i++){
-    if(channel_mask & bitmask){
+  for (size_t i = 0; i < track_count; i++) {
+    if (channel_mask & bitmask) {
       new_volume = ch_volume >> 16;
     } else {
       new_volume = 0x40;
     }
-    
+
     uint8_t flag = CPUReadByteQuick(handle->gba, track_ptr);
-    if(flag & 0x80) {
+    if (flag & 0x80) {
       CPUWriteByte(handle->gba, track_ptr, flag | 3);
       CPUWriteByte(handle->gba, track_ptr + 19, new_volume);
-    }else{
+    } else {
       // dlog("track %d is not exist\n", i);
     }
-    
+
     // dlog("####### %d =============\n", i);
     // DumpGba(handle->gba, track_ptr, 64);
     bitmask <<= 1;
