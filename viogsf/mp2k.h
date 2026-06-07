@@ -21,7 +21,7 @@ void mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
                  size_t romsize, uint16_t songno, GBASystem* gba);
 
 
-void mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask, uint16_t ch_volume);
+int mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask, uint16_t ch_volume);
 
 void mp2k_init(struct mp2kChMskHandle* handle);
 

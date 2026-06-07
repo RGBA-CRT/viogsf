@@ -5,7 +5,9 @@ project(${TARGET_NAME} LANGUAGES C CXX)
 
 set(BASE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-set(EXTRA_SOURCES)
+option(BUILD_VIOGSF_BIN "build core library viogsf.bin" ON)
+option(BUILD_PLUGIN_KB_STANDALONE "build kbviogsf.kpi" OFF)
+
 set(COMPILE_OPTIONS)
 set(LINK_OPTIONS)
 set(LIBS)
@@ -37,28 +39,20 @@ endif()
 
 
 if(WIN32)
+	set(DEF_FILE ${BASE_DIR}/viogsf/viogsf_core.def)
 	list(APPEND EXTRA_SOURCES
-		${BASE_DIR}/viogsf/viogsf_core.def
 		# ${BASE_DIR}/src/plugins/xsfc/xsfui.rc
 	)
 else()
 	message(FATAL_ERROR "This project currently supports Windows targets only.")
 endif()
 
-
-add_library(${TARGET_NAME} SHARED ${SOURCES} ${EXTRA_SOURCES})
-
-target_include_directories(${TARGET_NAME} PRIVATE
-	${BASE_DIR}/
-)
 list(APPEND COMPILE_OPTIONS -DVIOGSF_MOD)
 if(NOT MSVC)
 	list(APPEND COMPILE_OPTIONS -fomit-frame-pointer)
 	list(APPEND COMPILE_OPTIONS -fno-exceptions)
 	list(APPEND COMPILE_OPTIONS -fno-asynchronous-unwind-tables -fno-unwind-tables)
 	list(APPEND COMPILE_OPTIONS -ffunction-sections -fdata-sections)
-	
-	target_compile_options(${TARGET_NAME} PUBLIC  $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 
 	list(APPEND LINK_OPTIONS -Wl,-Map=${TARGET_NAME}.map)
 	list(APPEND LINK_OPTIONS -static-libgcc)
@@ -81,13 +75,29 @@ endif()
 find_package(ZLIB REQUIRED)
 list(APPEND LIBS PRIVATE ZLIB::ZLIB)
 
-target_compile_options(${TARGET_NAME} PUBLIC ${COMPILE_OPTIONS})
-target_link_options(${TARGET_NAME} PUBLIC ${LINK_OPTIONS})
-target_link_libraries(${TARGET_NAME} PRIVATE ${LIBS})
-set_property(TARGET ${TARGET_NAME} PROPERTY CXX_STANDARD 11)
+if(BUILD_VIOGSF_BIN)
+	add_library(${TARGET_NAME} SHARED ${SOURCES} ${EXTRA_SOURCES} ${DEF_FILE})
 
-install(TARGETS ${TARGET_NAME}
-	RUNTIME DESTINATION bin
-	LIBRARY DESTINATION lib
-	ARCHIVE DESTINATION lib
-)
+	target_compile_options(${TARGET_NAME} PUBLIC  $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+	target_include_directories(${TARGET_NAME} PRIVATE
+		${BASE_DIR}/
+	)
+	
+	set_target_properties(${TARGET_NAME} PROPERTIES PREFIX "")
+	set_target_properties(${TARGET_NAME} PROPERTIES SUFFIX ".bin")
+
+	target_compile_options(${TARGET_NAME} PUBLIC ${COMPILE_OPTIONS})
+	target_link_options(${TARGET_NAME} PUBLIC ${LINK_OPTIONS})
+	target_link_libraries(${TARGET_NAME} PRIVATE ${LIBS})
+	set_property(TARGET ${TARGET_NAME} PROPERTY CXX_STANDARD 11)
+
+	install(TARGETS ${TARGET_NAME}
+		RUNTIME DESTINATION bin
+		LIBRARY DESTINATION lib
+		ARCHIVE DESTINATION lib
+	)
+endif()
+
+if(BUILD_PLUGIN_KB_STANDALONE)
+	add_subdirectory(cmake/kb/standalone)
+endif()

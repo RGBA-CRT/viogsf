@@ -14,6 +14,8 @@
 #include "../pversion.h"
 #include "tagget.h"
 
+#ifndef KPI_STANDALONE
+
 #ifndef ENABLE_LOADPE
 #if !defined(_DEBUG)
 #define ENABLE_LOADPE 1
@@ -53,6 +55,9 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 	}
 	return TRUE;
 }
+#else
+#define XFreeLibrary(x)
+#endif /* KPI_STANDALONE */
 
 typedef struct {
 	char sBasepath[MAX_PATH];
@@ -65,8 +70,7 @@ typedef struct {
 	BYTE bFileBuf[4];
 } KMP;
 
-
-static void *loadfileA(const char *fn, unsigned *plength)
+static void *loadfileA(const char *fn, DWORD *plength)
 {
 	void *ret = NULL;
 	HANDLE h = CreateFileA(fn, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, NULL);
@@ -175,6 +179,7 @@ static HKMP WINAPI OpenFromBufferSub(const char *cszFileName, const BYTE *Buffer
 	p->lpif = 0;
 	p->dwFileLen = dwSize;
 
+#ifndef KPI_STANDALONE
 	GetModuleFileNameA(hDLL, dllpath, MAX_PATH);
 	GetFullPathNameA(dllpath, MAX_PATH, binpath, &lpFilePart);
 	lstrcpyA(lpFilePart, XSFDRIVER_MODULENAME);
@@ -194,7 +199,11 @@ static HKMP WINAPI OpenFromBufferSub(const char *cszFileName, const BYTE *Buffer
 		free(p);
 		return ret;
 	}
-
+#else
+	extern IXSFDRV * PASCAL XSFSetup(LPFNGETLIB_XSFDRV lpfn, void *lpWork);
+	lpfnXSFSetup = XSFSetup;
+	p->hDrv = NULL;
+#endif
 	CopyMemory(p->bFileBuf, Buffer, dwSize);
 
 	p->lpif = lpfnXSFSetup(XSFGETLIBCALLBACK ,p);

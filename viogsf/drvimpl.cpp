@@ -129,6 +129,7 @@ static struct
 	bool do_channel_mask;
 	uint16_t channel_mask;
 	uint16_t ch_volume;
+	uint32_t delay_do_chmask;
 } vba_work = {};
 
 static void load_term(void)
@@ -541,12 +542,25 @@ int xsf_gen(void *pbuffer, unsigned samples)
 		mp2k_search(&vba_work.mp2k, loaderwork.rom, loaderwork.romsize,
 			loaderwork.may_be_song_no, &vba_work.core);
 		vba_work.mp2k.inspected = true;
+		vba_work.delay_do_chmask = soundGetSampleRate(&vba_work.core) / 4;
 	}
 	if(vba_work.mp2k.enable && vba_work.do_channel_mask){
-		mp2k_channel_mask(&vba_work.mp2k, vba_work.channel_mask, vba_work.ch_volume);
-		vba_work.do_channel_mask = false;
+		int ret = mp2k_channel_mask(&vba_work.mp2k, vba_work.channel_mask, vba_work.ch_volume);
+		if (ret <= 0){
+			vba_work.do_channel_mask = false;
+		} else {
+			/* do nothing. retry ch mask next gen. */
+		}
 	}
-  dlog("instance=%p\n", &vba_work.mp2k);
+
+	if (vba_work.delay_do_chmask) {
+		if(vba_work.delay_do_chmask > (ret >> 2)){
+			vba_work.delay_do_chmask -= (ret >> 2);		
+		} else {
+			vba_work.delay_do_chmask = 0;
+			vba_work.do_channel_mask = true;
+		}
+	}
 	return ret;
 }
 
@@ -562,7 +576,7 @@ void ChMaskInit() {
   mp2k_init(&vba_work.mp2k);
   vba_work.do_channel_mask = true;
   vba_work.channel_mask = 0x0000;
-  vba_work.ch_volume = 0x0000;
+  vba_work.ch_volume = 0x0100;
 }
 
 extern "C" {
@@ -579,9 +593,20 @@ void  __api_attr SetChannelMaskVolume(uint32_t volume) {
 
 void __api_attr SetChannelMask(uint32_t chmask1, uint32_t reserved1, uint32_t reserved2,
                     uint32_t reserved3) {
-  vba_work.channel_mask = static_cast<uint16_t>(chmask1 & 0xFFFF);
+  /* chmask1: 
+		bit0-3: GB sq1, sq2, WM, noise
+		bit4-5: pcmA, pcmB
+		bit6-21: mp2k 16ch
+  */
+  vba_work.channel_mask = static_cast<uint16_t>((chmask1>>6) & 0xFFFF);
+
+  /* dwChannelMute:
+		bit0-3: GB sq1, sq2, WM, noise
+		bit4-7: unused
+		bit8-9: pcmA, pcmB
+  */
+  dwChannelMute = chmask1 & 0x3F;
   vba_work.do_channel_mask = true;
-  dlog("instance=%p\n", &vba_work.mp2k);
 }
 
 }

@@ -252,7 +252,10 @@ void _mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
                      sizeof(m4aMPlayVolumeControlPattern),
                      m4aMPlayVolumeControlPatternAllowDiff, &found)) {
     dlog("%s: m4aMPlayVolumeControlPattern not found.\n", __func__);
-    return;
+    // ボリュームコントロール関数は通常カバレッジに入ってこないのでOptimizeツールをかけると
+    // 削除されてしまうので、エミュの外側から制御するようにした。
+    // 実験目的で検索は行うが、見つからなくても不問とする。
+    // return;
   }
   handle->m4aMPlayVolumeControl_ofs = (intptr_t)found - (intptr_t)rom;
 
@@ -275,11 +278,11 @@ void _mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
       }
       if (mpa->song_header != st->song_header_adr) {
         dlog(
-            "%s: song header missmatch. MusicPlayer[%d]:%x vs "
+            "%s: #### WARNING #### song header missmatch. MusicPlayer[%d]:%x vs "
             "SongTable[%d]:%x\n",
             __func__, handle->mp_index, mpa->song_header, handle->song_no,
             st->song_header_adr);
-        return;
+        // return;
       }
     }
   }
@@ -335,18 +338,19 @@ void mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
   }
 }
 
-void mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
+// return: 0=ok, minus=error, other=retry
+int mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
                        uint16_t ch_volume) {
   if (!handle->enable) {
-    return;
+    return -1;
   }
   struct MusicPlayerArea* mp = mp_instance(handle, handle->mp_index);
   if(!mp){
-    return;
+    return -4;
   }
   if(mp->ident != MP2K_IDENT){
     dlog("########## %s: ident missmatch. please retry.\n", __func__);
-    return;
+    return 1;
   }
 
   uint32_t track_count = mp->track_count;
@@ -354,22 +358,27 @@ void mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
   uint32_t track_ptr = mp->tracks;
   if(!is_wram_addr(track_ptr)){
     dlog("########## %s: invalid track pointer: %x\n", __func__, track_ptr);
-    return;
+    return -2;
   }
   if(track_count > 16){
     dlog("########## %s: too many tracks: %x\n", __func__, track_count);
-    return;
+    return -3;
   }
+
+  uint8_t new_volume = 0;
   for(size_t i = 0; i<track_count; i++){
     if(channel_mask & bitmask){
-      uint8_t flag = CPUReadByteQuick(handle->gba, track_ptr);
-      if(flag & 0x80) {
-        CPUWriteByte(handle->gba, track_ptr, flag | 3);
-        
-        CPUWriteByte(handle->gba, track_ptr + 19, ch_volume >> 8);
-      }else{
-        // dlog("track %d is not exist\n", i);
-      }
+      new_volume = ch_volume >> 16;
+    } else {
+      new_volume = 0x40;
+    }
+    
+    uint8_t flag = CPUReadByteQuick(handle->gba, track_ptr);
+    if(flag & 0x80) {
+      CPUWriteByte(handle->gba, track_ptr, flag | 3);
+      CPUWriteByte(handle->gba, track_ptr + 19, new_volume);
+    }else{
+      // dlog("track %d is not exist\n", i);
     }
     
     // dlog("####### %d =============\n", i);
@@ -378,6 +387,8 @@ void mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
     track_ptr += 80;
   }
   dlog("%s: done.\n", __func__);
+
+  return 0;
 }
 
 void Dump(const uint8_t* buf, size_t size, uint32_t adr) {

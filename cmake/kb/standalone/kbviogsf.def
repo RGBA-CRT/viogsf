@@ -1,0 +1,7 @@
+LIBRARY viogsf
+EXPORTS
+	kmp_GetTestModule @1
+
+	GetChannelCount @2
+	SetChannelMaskVolume @3
+	SetChannelMask @4
