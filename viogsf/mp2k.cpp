@@ -368,10 +368,11 @@ int mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
   uint8_t new_volume = 0;
   for (size_t i = 0; i < track_count; i++) {
     if (channel_mask & bitmask) {
-      new_volume = ch_volume >> 16;
+      new_volume = (uint8_t)(ch_volume >> 8);
     } else {
       new_volume = 0x40;
     }
+    // dlog("new_vol %d=%x\n", i, new_volume);
 
     uint8_t flag = CPUReadByteQuick(handle->gba, track_ptr);
     if (flag & 0x80) {

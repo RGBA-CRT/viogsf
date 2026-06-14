@@ -23,7 +23,7 @@ void dlog( const char *format, ... )
 	int ret=vsnprintf(buf, sizeof(buf), format, ap );
 	va_end( ap );
 	if(ret>=0){
-		OutputDebugString(buf);
+		// OutputDebugString(buf);
 
 		DWORD dwAB;
 		WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), buf, ret, &dwAB, NULL);
