@@ -5,3 +5,4 @@ EXPORTS
 	GetChannelCount @2
 	SetChannelMaskVolume @3
 	SetChannelMask @4
+	DumpSoundStatus @5

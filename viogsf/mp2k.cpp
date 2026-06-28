@@ -20,6 +20,8 @@ void DumpGba(GBASystem* gba, uint32_t adr, size_t size);
 
 #define SONG_LIST_LIMIT 0x10000
 
+#define MPT_FLAGS_ENABLE 0x80
+
 // オペランド部分はチェックしない
 static const uint8_t m4aSongNumStartPattern[] = {
     0x00, 0xb5,  // push
@@ -202,8 +204,9 @@ struct MusicPlayerArea* mp_instance(struct mp2kChMskHandle* handle,
     return NULL;
   }
 
-  dlog("%s: MusicPlayerArea. %x[%d]=%x --> %x\n", __func__,
-       handle->music_player_table_addr, mp_index, read_pointer, mp_area_addr);
+  // dlog("%s: MusicPlayerArea. %x[%d]=%x --> %x\n", __func__,
+  //      handle->music_player_table_addr, mp_index, read_pointer,
+  //      mp_area_addr);
   return (struct MusicPlayerArea*)CPUGetAddress(handle->gba, mp_area_addr);
 }
 
@@ -375,7 +378,7 @@ int mp2k_channel_mask(struct mp2kChMskHandle* handle, uint16_t channel_mask,
     // dlog("new_vol %d=%x\n", i, new_volume);
 
     uint8_t flag = CPUReadByteQuick(handle->gba, track_ptr);
-    if (flag & 0x80) {
+    if (flag & MPT_FLAGS_ENABLE) {
       CPUWriteByte(handle->gba, track_ptr, flag | 3);
       CPUWriteByte(handle->gba, track_ptr + 19, new_volume);
     } else {
@@ -431,4 +434,69 @@ void DumpGba(GBASystem* gba, uint32_t adr, size_t size) {
 
 void mp2k_init(struct mp2kChMskHandle* handle) {
   memset(handle, 0x00, sizeof(struct mp2kChMskHandle));
+}
+
+size_t mp2k_dump_track(struct mp2kChMskHandle* handle,
+                       struct MusicPlayerTrack mpt[16]) {
+  assert(handle->enable);
+
+  struct MusicPlayerArea* mp = mp_instance(handle, handle->mp_index);
+  if (!mp) {
+    return 0;
+  }
+
+  // if (mp->ident != MP2K_IDENT) {
+  //   dlog("########## %s: ident missmatch. please retry.\n", __func__);
+  //   return 1;
+  // }
+
+  uint32_t track_count = mp->track_count;
+  uint32_t track_ptr = mp->tracks;
+  if (!is_wram_addr(track_ptr)) {
+    return 0;
+  }
+  if (track_count > 16) {
+    track_count = 16;
+  }
+
+  uint32_t* dump_ram_addr = CPUGetAddress(handle->gba, track_ptr);
+  // dlog("trk=%d d=%p gba=%x\n", track_count, dump_ram_addr, track_ptr);
+  memcpy(mpt, dump_ram_addr, sizeof(MusicPlayerTrack) * track_count);
+  // dlog("cpy end\n");
+
+  return track_count;
+}
+
+uint32_t mp2k_dump_sound_channel(struct mp2kChMskHandle* handle,
+                                 const struct MusicPlayerTrack mpt[16],
+                                 size_t track_count,
+                                 struct SoundChannel chan[12]) {
+  uint32_t max_track=0, min_track=0xFFFFFFFF;
+  for(size_t i = 0; i < track_count; i++) {
+    if((mpt[i].flags & MPT_FLAGS_ENABLE) && mpt[i].p_chan){
+      if(max_track < mpt[i].p_chan) max_track = mpt[i].p_chan;
+      if(min_track > mpt[i].p_chan) min_track = mpt[i].p_chan;
+    }
+  }
+  uint32_t dump_end = max_track + 0x40;
+  if(!is_wram_addr(min_track) || !is_wram_addr(max_track)){
+    dlog("%s: range err %x %x\n", __func__, min_track, max_track);
+    return 0;
+  }
+  
+  uint32_t* dump_ram_addr = CPUGetAddress(handle->gba, min_track);
+  if(!dump_ram_addr){
+    dlog("%s: range err %x %x\n", __func__, min_track, max_track);
+    return 0;
+  }
+
+  assert(dump_end > min_track);
+  // dlog("(dump_end - min_track) = %x", (dump_end - min_track));
+  // assert((dump_end - min_track) < (sizeof(SoundChannel) * 12));
+  // memcpy(chan, dump_ram_addr, dump_end - min_track);
+
+  // 当初、sound channel 12max取ればいいとkな替えていたが違いそう
+  // trackごとに別のsound channel領域を持ってたっていいということ。。。
+  memcpy(chan, dump_ram_addr, (sizeof(SoundChannel) * 12));
+  return min_track;
 }

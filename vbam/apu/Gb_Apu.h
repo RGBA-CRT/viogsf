@@ -48,6 +48,9 @@ public:
 	// Emulates CPU read from addr at specified time.
 	int read_register( blip_time_t time, unsigned addr );
 
+	// read register directory for sound player.
+	int read_register_backdoor( unsigned addr );
+
 	// Emulates sound hardware up to specified time, ends current time frame, then
 	// starts a new frame at time 0.
 	void end_frame( blip_time_t frame_length );

@@ -603,4 +603,57 @@ void __api_attr SetChannelMask(uint32_t chmask1, uint32_t reserved1, uint32_t re
   vba_work.do_channel_mask = true;
 }
 
+#include <vbam/apu/Gb_Apu.h>
+
+struct SoundStatusGba {
+	uint8_t dmg_reg[0x30];
+	uint8_t agb_extend_wm[0x10];
+
+	union {
+		struct {
+			uint8_t mp2k_enable;
+			uint8_t mp2k_track_count;
+			uint8_t mp2k_mp_idx;
+			uint8_t dummy_;
+			uint16_t mp2k_song_no;
+			uint16_t mp2k_song_max;
+			uint32_t mp2k_sound_channel_offset;
+		};
+		uint8_t dummy[0x10];
+	};
+
+	MusicPlayerTrack mpt[16];
+	SoundChannel sound_channels[12];
+};
+
+size_t __api_attr DumpSoundStatus(uint8_t* buf, size_t size){
+	if(size < sizeof(SoundStatusGba) || !buf){
+		return 0;
+	}
+	auto sound_stat = (SoundStatusGba *)buf;
+
+        // todo: CPU READでやると、通常見えないレジスタが見えない。
+        // 裏口でハードウェアレジスタを取得できるようにする。
+        for (size_t i = 0; i < sizeof(sound_stat->dmg_reg) +
+                                   sizeof(sound_stat->agb_extend_wm);
+             i++) {
+          sound_stat->dmg_reg[i] =
+              vba_work.core.gb_apu->read_register_backdoor(0xff10 + i);
+        }
+
+        sound_stat->mp2k_enable = vba_work.mp2k.enable;
+        if (sound_stat->mp2k_enable) {
+          sound_stat->mp2k_song_no = vba_work.mp2k.song_no;
+          sound_stat->mp2k_song_max = vba_work.mp2k.song_table_max;
+          sound_stat->mp2k_mp_idx = vba_work.mp2k.mp_index;
+
+          sound_stat->mp2k_track_count =
+              mp2k_dump_track(&vba_work.mp2k, sound_stat->mpt);
+
+          sound_stat->mp2k_sound_channel_offset = mp2k_dump_sound_channel(
+              &vba_work.mp2k, sound_stat->mpt, sound_stat->mp2k_track_count,
+              sound_stat->sound_channels);
+        }
+        return sizeof(SoundStatusGba);
+}
 }

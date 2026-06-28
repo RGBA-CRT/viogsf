@@ -407,4 +407,30 @@ int Gb_Apu::read_status()
 	return data;
 }
 
+// sound player用 read register, mask無効, WaveRAMへのフルアクセス
+int Gb_Apu::read_register_backdoor( unsigned addr )
+{
+	int reg = addr - start_addr;
+	if ( (unsigned) reg >= (register_count + 0x10) )
+	{
+		require( false );
+		return 0;
+	}
+
+	// if ( addr >= wave_ram )
+	// 	return wave.read( addr );
+		
+	int data = regs [reg];
+	if ( addr == status_reg )
+	{
+		data &= 0xF0;
+		data |= (int) square1.enabled << 0;
+		data |= (int) square2.enabled << 1;
+		data |= (int) wave   .enabled << 2;
+		data |= (int) noise  .enabled << 3;
+	}
+
+	return data;
+}
+
 }
