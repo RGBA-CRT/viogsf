@@ -467,36 +467,75 @@ size_t mp2k_dump_track(struct mp2kChMskHandle* handle,
   return track_count;
 }
 
-uint32_t mp2k_dump_sound_channel(struct mp2kChMskHandle* handle,
-                                 const struct MusicPlayerTrack mpt[16],
-                                 size_t track_count,
-                                 struct SoundChannel chan[12]) {
-  uint32_t max_track=0, min_track=0xFFFFFFFF;
-  for(size_t i = 0; i < track_count; i++) {
-    if((mpt[i].flags & MPT_FLAGS_ENABLE) && mpt[i].p_chan){
-      if(max_track < mpt[i].p_chan) max_track = mpt[i].p_chan;
-      if(min_track > mpt[i].p_chan) min_track = mpt[i].p_chan;
+#define SOUND_CHANNEL_ARRAY_OFFSET 0x50
+bool mp2k_update_sound_info_address(struct mp2kChMskHandle* handle,
+                            const struct MusicPlayerTrack mpt[16],
+                            size_t track_count) {
+  if(!handle->sound_info_found){
+    // find SoundChannel struct origin
+    uint32_t min_track = 0xFFFFFFFF;
+    for (size_t i = 0; i < track_count; i++) {
+      if ((mpt[i].flags & MPT_FLAGS_ENABLE) && mpt[i].p_chan) {
+        if (min_track > mpt[i].p_chan) min_track = mpt[i].p_chan;
+      }
     }
-  }
-  uint32_t dump_end = max_track + 0x40;
-  if(!is_wram_addr(min_track) || !is_wram_addr(max_track)){
-    dlog("%s: range err %x %x\n", __func__, min_track, max_track);
-    return 0;
-  }
-  
-  uint32_t* dump_ram_addr = CPUGetAddress(handle->gba, min_track);
-  if(!dump_ram_addr){
-    dlog("%s: range err %x %x\n", __func__, min_track, max_track);
-    return 0;
-  }
 
-  assert(dump_end > min_track);
-  // dlog("(dump_end - min_track) = %x", (dump_end - min_track));
-  // assert((dump_end - min_track) < (sizeof(SoundChannel) * 12));
-  // memcpy(chan, dump_ram_addr, dump_end - min_track);
+    if (!is_wram_addr(min_track)) {
+      // NOT FOUND.
+      return false;
+    }
 
-  // 当初、sound channel 12max取ればいいとkな替えていたが違いそう
-  // trackごとに別のsound channel領域を持ってたっていいということ。。。
-  memcpy(chan, dump_ram_addr, (sizeof(SoundChannel) * 12));
-  return min_track;
+    // Get host pointer of MusicPlayerTrack.
+    uint32_t* dump_ram_addr = CPUGetAddress(handle->gba, min_track);
+    if (!dump_ram_addr) {
+      dlog("%s: range err %x\n", __func__, min_track);
+      return false;
+    }
+
+    handle->p_sound_channel_gba = min_track;
+    handle->p_sound_channel_pc = dump_ram_addr;
+
+    // try to detect SoundInfo struct(it contains SoundChannel[12])
+    // やっていることはcontainer_of。SoundChannel[0]の位置からSoundInfoを逆引きしている。
+    // カスタムサウンドドライバや、GBC音源が常に鳴っていて低めのメモリアドレスだったらうまくいかないかも     
+    if (!is_wram_addr(min_track - SOUND_CHANNEL_ARRAY_OFFSET)) {
+      // RAM address over.
+      return true;
+    }
+    SoundInfo* si = (SoundInfo*)((intptr_t)dump_ram_addr - SOUND_CHANNEL_ARRAY_OFFSET);
+    if(si->ident == MP2K_IDENT){
+      // IDENTが見つかったら、次回からはキャッシュした値を使う。
+      dlog("%s: SoundInfo found. cached. p_gba=%x\n", __func__, handle->p_sound_channel_gba);
+      handle->sound_info_found = true;
+    }
+    
+    uint32_t* cgb_addr = CPUGetAddress(handle->gba, si->p_cgb_ch);
+    if (!cgb_addr) {
+      dlog("%s: cgb range err %x\n", __func__, si->p_cgb_ch);
+      return true;
+    }
+
+    handle->p_cgb_channel_gba = si->p_cgb_ch;
+    handle->p_cgb_channel_pc = cgb_addr;
+
+    return true;
+  }else{
+    return true;
+  }
+}
+
+uint32_t mp2k_dump_sound_channel(struct mp2kChMskHandle* handle,
+                                 struct SoundChannel chan[GBA_PCM_CH_MAX]) {
+  if (handle->p_sound_channel_pc) {
+    memcpy(chan, handle->p_sound_channel_pc, (sizeof(SoundChannel) * GBA_PCM_CH_MAX));
+  }
+  return handle->p_sound_channel_gba;
+}
+
+uint32_t mp2k_dump_cgb_channel(struct mp2kChMskHandle* handle,
+                                 struct CgbChannel cgb_ch[GBA_CGB_CH_MAX]) {
+  if (handle->p_cgb_channel_pc) {
+    memcpy(cgb_ch, handle->p_cgb_channel_pc, (sizeof(CgbChannel) * GBA_CGB_CH_MAX));
+  }
+  return handle->p_cgb_channel_gba;
 }

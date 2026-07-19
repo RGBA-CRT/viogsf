@@ -2,6 +2,9 @@
 #include <stdint.h>
 
 #include "vbam/gba/Globals.h"
+#define GBA_TRACK_MAX 16
+#define GBA_PCM_CH_MAX 12
+#define GBA_CGB_CH_MAX 4
 
 struct mp2kChMskHandle {
   bool inspected;
@@ -16,7 +19,13 @@ struct mp2kChMskHandle {
   uint32_t song_table_max;
   uint16_t mp_index;
   uint16_t song_no;
+  bool sound_info_found;
+  const void* p_sound_channel_pc;
+  uint32_t p_sound_channel_gba;
+  const void* p_cgb_channel_pc;
+  uint32_t p_cgb_channel_gba;
 };
+
 void mp2k_search(struct mp2kChMskHandle* handle, const void* rom,
                  size_t romsize, uint16_t songno, GBASystem* gba);
 
@@ -28,10 +37,13 @@ void mp2k_init(struct mp2kChMskHandle* handle);
 size_t mp2k_dump_track(struct mp2kChMskHandle* handle,
                        struct MusicPlayerTrack mpt[16]);
 
+bool mp2k_update_sound_info_address(struct mp2kChMskHandle* handle,
+                                    const struct MusicPlayerTrack mpt[16],
+                                    size_t track_count);
 uint32_t mp2k_dump_sound_channel(struct mp2kChMskHandle* handle,
-                                 const struct MusicPlayerTrack mpt[16],
-                                 size_t track_count,
-                                 struct SoundChannel chan[12]);
+                                 struct SoundChannel chan[GBA_PCM_CH_MAX]);
+uint32_t mp2k_dump_cgb_channel(struct mp2kChMskHandle* handle,
+                               struct CgbChannel cgb_ch[GBA_CGB_CH_MAX]);
 // sizeof(MusicPlayerArea) = 0x40
 struct MusicPlayerArea {
   uint32_t song_header;
@@ -93,10 +105,10 @@ struct MusicPlayerTrack {
   /* 0x1F */ uint8_t pseudoEchoLength;
   /* 0x20 */ uint32_t p_chan;
   struct T_TONE_DATA {
-    /* 0x21 */ uint8_t type;
-    /* 0x22 */ uint8_t key;
-    /* 0x23 */ uint8_t len;
-    /* 0x24 */ uint8_t pan_sweep;
+    /* 0x24 */ uint8_t type;
+    /* 0x25 */ uint8_t key;
+    /* 0x26 */ uint8_t len;
+    /* 0x27 */ uint8_t pan_sweep;
     /* 0x28 */ uint32_t p_wav;
     /* 0x2C */ uint8_t attack;
     /* 0x2D */ uint8_t decay;
@@ -113,34 +125,37 @@ struct MusicPlayerTrack {
 static_assert(sizeof(MusicPlayerTrack) == 0x50);
 
 struct SoundChannel {
-  uint8_t statusFlags;  // 1byte
-  uint8_t type;
-  uint8_t rightVolume;
-  uint8_t leftVolume;
-  uint8_t attack;
-  uint8_t decay;
-  uint8_t sustain;
-  uint8_t release;
-  uint8_t key;  // midi key as it was translated into final pitch
-  uint8_t envelopeVolume;
-  uint8_t envelopeVolumeRight;
-  uint8_t envelopeVolumeLeft;
-  uint8_t pseudoEchoVolume;
-  uint8_t pseudoEchoLength;
-  uint8_t dummy1;
-  uint8_t dummy2;
-  uint8_t gateTime;
-  uint8_t midiKey;  // midi key as it was used in the track data
-  uint8_t velocity;
-  uint8_t priority;
-  uint8_t rhythmPan;            // 21byte
-  uint8_t dummy3[3];            // 24byte
-  uint32_t count;               // 28
-  uint32_t fw;                  // 32
+  /* 0x00 */ uint8_t statusFlags;  // 1byte
+  /* 0x01 */ uint8_t type;
+  /* 0x02 */ uint8_t rightVolume;
+  /* 0x03 */ uint8_t leftVolume;
+  /* 0x04 */ uint8_t attack;
+  /* 0x05 */ uint8_t decay;
+  /* 0x06 */ uint8_t sustain;
+  /* 0x07 */ uint8_t release;
+  /* 0x08 */ uint8_t key;  // midi key as it was translated into final pitch
+  /* 0x09 */ uint8_t envelopeValueRatio; // 0x00-0xFF ratio
+  /* 0x0A */ uint8_t envelopeVolumeRight;
+  /* 0x0B */ uint8_t envelopeVolumeLeft;
+  /* 0x0C */ uint8_t pseudoEchoVolume;
+  /* 0x0D */ uint8_t pseudoEchoLength;
+  /* 0x0E */ uint8_t dummy1;
+  /* 0x0F */ uint8_t dummy2;
+
+  /* 0x10 */ uint8_t gateTime;
+  /* 0x11 */ uint8_t midiKey;  // midi key as it was used in the track data
+  /* 0x12 */ uint8_t velocity;
+  /* 0x13 */ uint8_t priority;
+  /* 0x14 */ uint8_t rhythmPan;            // 21byte
+  /* 0x15 */ uint8_t dummy3[3];            // 24byte
+  /* 0x18 */ uint32_t count;               // 28
+  /* 0x1C */ uint32_t fw;                  // 32
+
   uint32_t frequency;           // 36
   uint32_t p_wav;               // 40
   uint32_t p_currentPointer;    // 44
   uint32_t p_track;             // 48
+
   uint32_t prevChannelPointer;  // 52
   uint32_t nextChannelPointer;  // 56
   uint32_t dummy4;              // 60
@@ -148,3 +163,35 @@ struct SoundChannel {
   uint16_t xpc;                 // 64
 };
 static_assert(sizeof(SoundChannel) == 0x40);
+
+struct CgbChannel {
+  uint8_t dummy[32];
+  uint32_t freq;
+  uint32_t dummy2[7];
+};
+static_assert(sizeof(CgbChannel) == 0x40);
+
+struct SoundInfo {
+  uint32_t ident;
+  uint8_t dummy[12];
+
+  uint32_t pcmSamplesPerVBlank;
+  uint32_t pcmFreq;
+  uint32_t divFreq;
+  uint32_t p_cgb_ch;
+
+  uint32_t dummy2[2 + 4 + 2];
+  uint8_t dummy3[16];
+
+  uint8_t dummy4[16];
+
+  struct SoundChannel chans[GBA_PCM_CH_MAX];
+};
+
+// struct TrackKeyInfo {
+//   struct KeyInfo {
+//     uint32_t frequency;
+//     uint8_t key;  // midi key as it was translated into final pitch
+//     uint8_t midiKey;  // midi key as it was used in the track data
+//   } keys[12];
+// };

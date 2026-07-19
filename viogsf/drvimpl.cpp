@@ -618,12 +618,14 @@ struct SoundStatusGba {
 			uint16_t mp2k_song_no;
 			uint16_t mp2k_song_max;
 			uint32_t mp2k_sound_channel_offset;
+			uint32_t mp2k_cgb_channel_offset;
 		};
-		uint8_t dummy[0x10];
+		uint8_t dummy[0x20];
 	};
 
-	MusicPlayerTrack mpt[16];
-	SoundChannel sound_channels[12];
+	MusicPlayerTrack mpt[GBA_TRACK_MAX];
+	SoundChannel sound_channels[GBA_PCM_CH_MAX];
+	CgbChannel cgb_ch[GBA_CGB_CH_MAX];
 };
 
 size_t __api_attr DumpSoundStatus(uint8_t* buf, size_t size){
@@ -632,11 +634,9 @@ size_t __api_attr DumpSoundStatus(uint8_t* buf, size_t size){
 	}
 	auto sound_stat = (SoundStatusGba *)buf;
 
-        // todo: CPU READでやると、通常見えないレジスタが見えない。
-        // 裏口でハードウェアレジスタを取得できるようにする。
-        for (size_t i = 0; i < sizeof(sound_stat->dmg_reg) +
-                                   sizeof(sound_stat->agb_extend_wm);
-             i++) {
+        const size_t dmg_reg_size =
+            sizeof(sound_stat->dmg_reg) + sizeof(sound_stat->agb_extend_wm);
+        for (size_t i = 0; i < dmg_reg_size; i++) {
           sound_stat->dmg_reg[i] =
               vba_work.core.gb_apu->read_register_backdoor(0xff10 + i);
         }
@@ -650,9 +650,12 @@ size_t __api_attr DumpSoundStatus(uint8_t* buf, size_t size){
           sound_stat->mp2k_track_count =
               mp2k_dump_track(&vba_work.mp2k, sound_stat->mpt);
 
+          mp2k_update_sound_info_address(&vba_work.mp2k, sound_stat->mpt,
+                                         sound_stat->mp2k_track_count);
           sound_stat->mp2k_sound_channel_offset = mp2k_dump_sound_channel(
-              &vba_work.mp2k, sound_stat->mpt, sound_stat->mp2k_track_count,
-              sound_stat->sound_channels);
+              &vba_work.mp2k, sound_stat->sound_channels);
+          sound_stat->mp2k_cgb_channel_offset =
+              mp2k_dump_cgb_channel(&vba_work.mp2k, sound_stat->cgb_ch);
         }
         return sizeof(SoundStatusGba);
 }
