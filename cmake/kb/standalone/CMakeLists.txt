@@ -3,7 +3,9 @@ cmake_minimum_required(VERSION 3.5...3.31)
 set(TARGET_NAME kbviogsf)
 project(${TARGET_NAME} LANGUAGES C CXX)
 
+# splayer改造: viogsf.binとkbviogsf.kpiを分離しない
 set(PLUGIN_COMPILE_OPTIONS ${COMPILE_OPTIONS} -DKPI_STANDALONE)
+
 set(PLUGIN_LINK_OPTIONS ${LINK_OPTIONS})
 set(PLUGIN_LIBS ${LIBS} shlwapi)
 set(PLUGIN_SRC

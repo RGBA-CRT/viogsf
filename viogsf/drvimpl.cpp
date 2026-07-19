@@ -1,28 +1,28 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <stddef.h>
-#include <windows.h>
-
-#include <zlib.h>
-#include "../xsfc/tagget.h"
 #include "../xsfc/drvimpl.h"
 
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <windows.h>
+#include <zlib.h>
+
+#include "../xsfc/tagget.h"
+#include "mp2k.h"
 #include "vbam/gba/Globals.h"
 #include "vbam/gba/Sound.h"
 
-#include "mp2k.h"
-
 void ChMaskInit();
 
-void dlog( const char *format, ... )
+void dlog(const char *format, ...)
 {
 	va_list ap;
 	static char buf[1024];
 
-	va_start( ap, format );
-	int ret=vsnprintf(buf, sizeof(buf), format, ap );
-	va_end( ap );
-	if(ret>=0){
+	va_start(ap, format);
+	int ret = vsnprintf(buf, sizeof(buf), format, ap);
+	va_end(ap);
+	if (ret >= 0)
+	{
 		// OutputDebugString(buf);
 
 		DWORD dwAB;
@@ -32,15 +32,11 @@ void dlog( const char *format, ... )
 
 static struct
 {
-	u8 * ptr;
+	u8 *ptr;
 	u32 len;
 	u32 fil;
 	u32 cur;
-}
-buffer =
-{
-	0,0,0,0
-};
+} buffer = {0, 0, 0, 0};
 
 class GSFSoundDriver : public GBASoundOut
 {
@@ -48,27 +44,23 @@ class GSFSoundDriver : public GBASoundOut
 	{
 		if (buffer.ptr)
 		{
-			delete [] buffer.ptr;
+			delete[] buffer.ptr;
 			buffer.ptr = 0;
 		}
 		buffer.len = 0;
 		buffer.fil = 0;
 		buffer.cur = 0;
 	}
-public:
-	GSFSoundDriver()
-	{
-	}
-	~GSFSoundDriver()
-	{
-		freebuffer();
-	}
+
+  public:
+	GSFSoundDriver() {}
+	~GSFSoundDriver() { freebuffer(); }
 
 	bool init(long sampleRate)
 	{
 		freebuffer();
 		u32 len = (sampleRate / 10) << 2;
-		buffer.ptr = new(xsfc::nothrow) u8[len];
+		buffer.ptr = new (xsfc::nothrow) u8[len];
 		if (!buffer.ptr)
 		{
 			return false;
@@ -78,21 +70,15 @@ public:
 		return true;
 	}
 
-	void pause()
-	{
-	}
+	void pause() {}
 
-	void reset()
-	{
-	}
+	void reset() {}
 
-	void resume()
-	{
-	}
+	void resume() {}
 
-	void write(const void * samples, unsigned long bytes)
+	void write(const void *samples, unsigned long bytes)
 	{
-		u16 * finalWave = (u16 *)samples;
+		u16 *finalWave = (u16 *)samples;
 		int length = bytes;
 		if (u32(length) > buffer.len - buffer.fil)
 		{
@@ -103,13 +89,12 @@ public:
 			CopyMemory(buffer.ptr + buffer.fil, finalWave, length);
 			buffer.fil += length;
 		}
-		
-		// dlog("write sound buffer: %d %d %d\n", length, buffer.len, buffer.fil);
+
+		// dlog("write sound buffer: %d %d %d\n", length, buffer.len,
+		// buffer.fil);
 	}
 
-	void setThrottle(unsigned short throttle)
-	{
-	}
+	void setThrottle(unsigned short throttle) {}
 };
 
 static struct
@@ -118,14 +103,14 @@ static struct
 	unsigned romsize;
 	unsigned entry;
 	uint16_t may_be_song_no;
-} loaderwork = { 0, 0, 0 };
+} loaderwork = {0, 0, 0};
 
 static struct
 {
 	GBASystem core;
 	GSFSoundDriver drv;
 	mp2kChMskHandle mp2k;
-	
+
 	bool do_channel_mask;
 	uint16_t channel_mask;
 	uint16_t ch_volume;
@@ -159,11 +144,12 @@ int mapgsf(u8 *d, int l, int &s)
 
 static DWORD getdwordle(const BYTE *pData)
 {
-	return pData[0] | (((DWORD)pData[1]) << 8) | (((DWORD)pData[2]) << 16) | (((DWORD)pData[3]) << 24);
+	return pData[0] | (((DWORD)pData[1]) << 8) | (((DWORD)pData[2]) << 16) |
+		   (((DWORD)pData[3]) << 24);
 }
 
 static int load_map(int level, unsigned char *udata, unsigned usize)
-{	
+{
 	unsigned char *iptr;
 	unsigned isize;
 	unsigned char *xptr;
@@ -193,13 +179,14 @@ static int load_map(int level, unsigned char *udata, unsigned usize)
 			rsize |= rsize >> 16;
 			rsize += 1;
 		}
-		iptr = (unsigned char *) malloc(rsize + 10);
+		iptr = (unsigned char *)malloc(rsize + 10);
 		if (!iptr)
 			return XSF_FALSE;
 		memset(iptr, 0, rsize + 10);
 		isize = rsize;
-		
-		dlog("%s: allocate ROM: %x, rsize: %x+%x\n", __func__, rsize, xofs, xsize);
+
+		dlog("%s: allocate ROM: %x, rsize: %x+%x\n", __func__, rsize, xofs,
+			 xsize);
 	}
 	else if (isize < xofs + xsize)
 	{
@@ -213,7 +200,7 @@ static int load_map(int level, unsigned char *udata, unsigned usize)
 			rsize |= rsize >> 16;
 			rsize += 1;
 		}
-		xptr = (unsigned char *) realloc(iptr, xofs + rsize + 10);
+		xptr = (unsigned char *)realloc(iptr, xofs + rsize + 10);
 		if (!xptr)
 		{
 			free(iptr);
@@ -221,7 +208,8 @@ static int load_map(int level, unsigned char *udata, unsigned usize)
 		}
 		iptr = xptr;
 		isize = rsize;
-		dlog("%s: re-allocate ROM: %x, rsize: %x+%x\n", __func__, rsize, xofs, xsize);
+		dlog("%s: re-allocate ROM: %x, rsize: %x+%x\n", __func__, rsize, xofs,
+			 xsize);
 	}
 	memcpy(iptr + xofs, udata + 12, xsize);
 	{
@@ -229,19 +217,22 @@ static int load_map(int level, unsigned char *udata, unsigned usize)
 		loaderwork.romsize = isize;
 	}
 
-	if(xsize == 2){
+	if (xsize == 2)
+	{
 		// new saptapper
 		loaderwork.may_be_song_no = getdwordle(udata + 12);
-	}else if(xsize == 1){
+	}
+	else if (xsize == 1)
+	{
 		// old sappy
 		loaderwork.may_be_song_no = udata[12];
-
 	}
 	dlog("%s: load ROM: %x, %d bytes\n", __func__, xofs, xsize);
 	return XSF_TRUE;
 }
 
-static int load_mapz(int level, unsigned char *zdata, unsigned zsize, unsigned zcrc)
+static int load_mapz(int level, unsigned char *zdata, unsigned zsize,
+					 unsigned zcrc)
 {
 	int ret;
 	int zerr;
@@ -250,7 +241,7 @@ static int load_mapz(int level, unsigned char *zdata, unsigned zsize, unsigned z
 	unsigned char *udata;
 	unsigned char *rdata;
 
-	udata = (unsigned char *) malloc(usize);
+	udata = (unsigned char *)malloc(usize);
 	if (!udata)
 		return XSF_FALSE;
 
@@ -278,12 +269,12 @@ static int load_mapz(int level, unsigned char *zdata, unsigned zsize, unsigned z
 			usize = rsize;
 		}
 		free(udata);
-		udata = (unsigned char *) malloc(usize);
+		udata = (unsigned char *)malloc(usize);
 		if (!udata)
 			return XSF_FALSE;
 	}
 
-	rdata = (unsigned char *) realloc(udata, usize);
+	rdata = (unsigned char *)realloc(udata, usize);
 	if (!rdata)
 	{
 		free(udata);
@@ -341,14 +332,17 @@ typedef struct
 
 static int load_psf_and_libs(int level, void *pfile, unsigned bytes);
 
-static XSFTag::enum_callback_returnvalue load_psfcb(void *pWork, const char *pNameTop, const char *pNameEnd, const char *pValueTop, const char *pValueEnd)
+static XSFTag::enum_callback_returnvalue
+load_psfcb(void *pWork, const char *pNameTop, const char *pNameEnd,
+		   const char *pValueTop, const char *pValueEnd)
 {
 	loadlibwork_t *pwork = (loadlibwork_t *)pWork;
 	XSFTag::enum_callback_returnvalue ret = XSFTag::enum_continue;
-	if (pNameEnd - pNameTop == pwork->taglen && !_strnicmp(pNameTop, pwork->tag , pwork->taglen))
+	if (pNameEnd - pNameTop == pwork->taglen &&
+		!_strnicmp(pNameTop, pwork->tag, pwork->taglen))
 	{
 		ptrdiff_t l = pValueEnd - pValueTop;
-		char *lib = (char*) malloc(l + 1);
+		char *lib = (char *)malloc(l + 1);
 		if (!lib)
 		{
 			ret = XSFTag::enum_break;
@@ -395,7 +389,7 @@ static int load_psf_and_libs(int level, void *pfile, unsigned bytes)
 	if (!load_psf_one(level, (unsigned char *)pfile, bytes))
 		return XSF_FALSE;
 
-/*	if (haslib) */
+	/*	if (haslib) */
 	{
 		int n = 2;
 		do
@@ -411,8 +405,7 @@ static int load_psf_and_libs(int level, void *pfile, unsigned bytes)
 			work.found = 0;
 			if (XSFTag::Enum(load_psfcb, &work, pfile, bytes) < 0)
 				return XSF_FALSE;
-		}
-		while (work.found);
+		} while (work.found);
 	}
 	return XSF_TRUE;
 }
@@ -429,7 +422,9 @@ static u16 getwordle(const unsigned char *pData)
 	return pData[0] | (((u16)pData[1]) << 8);
 }
 
-static double watof(const wchar_t *p){
+// clang-format off
+static double watof(const wchar_t *p)
+{
 	int i = 1;
 	int s = 1;
 	double r = 0;
@@ -462,6 +457,7 @@ static double watof(const wchar_t *p){
 	}
 	return s * r * b;
 }
+// clang-format on
 
 void xsf_set_extend_param(unsigned dwId, const wchar_t *lpPtr)
 {
@@ -486,7 +482,7 @@ int xsf_start(void *pfile, unsigned bytes)
 
 	soundInit(&vba_work.core, &vba_work.drv);
 	soundReset(&vba_work.core);
-	
+
 	dlog("sample_rate=%d\n", soundGetSampleRate(&vba_work.core));
 	vba_work.drv.init(soundGetSampleRate(&vba_work.core));
 
@@ -518,7 +514,9 @@ int xsf_gen(void *pbuffer, unsigned samples)
 
 			if (dwChannelMuteOld != dwChannelMute)
 			{
-				soundSetEnable(&vba_work.core, (((dwChannelMute & 0x30) << 4) | (dwChannelMute & 0xf)) ^ 0x30f);
+				soundSetEnable(&vba_work.core, (((dwChannelMute & 0x30) << 4) |
+												(dwChannelMute & 0xf)) ^
+												   0x30f);
 				dwChannelMuteOld = dwChannelMute;
 			}
 			CPULoop(&vba_work.core, 250000);
@@ -537,26 +535,36 @@ int xsf_gen(void *pbuffer, unsigned samples)
 		ret += len;
 	}
 	// dlog("%x: %d samples, ret=%d\n", pbuffer, samples, ret);
-	
-	if(!vba_work.mp2k.inspected){
+
+	if (!vba_work.mp2k.inspected)
+	{
 		mp2k_search(&vba_work.mp2k, loaderwork.rom, loaderwork.romsize,
-			loaderwork.may_be_song_no, &vba_work.core);
+					loaderwork.may_be_song_no, &vba_work.core);
 		vba_work.mp2k.inspected = true;
 		vba_work.delay_do_chmask = soundGetSampleRate(&vba_work.core) / 4;
 	}
-	if(vba_work.mp2k.enable && vba_work.do_channel_mask){
-		int ret = mp2k_channel_mask(&vba_work.mp2k, vba_work.channel_mask, vba_work.ch_volume);
-		if (ret <= 0){
+	if (vba_work.mp2k.enable && vba_work.do_channel_mask)
+	{
+		int ret = mp2k_channel_mask(&vba_work.mp2k, vba_work.channel_mask,
+									vba_work.ch_volume);
+		if (ret <= 0)
+		{
 			vba_work.do_channel_mask = false;
-		} else {
+		}
+		else
+		{
 			/* do nothing. retry ch mask next gen. */
 		}
 	}
 
-	if (vba_work.delay_do_chmask) {
-		if(vba_work.delay_do_chmask > (ret >> 2)){
-			vba_work.delay_do_chmask -= (ret >> 2);		
-		} else {
+	if (vba_work.delay_do_chmask)
+	{
+		if (vba_work.delay_do_chmask > (ret >> 2))
+		{
+			vba_work.delay_do_chmask -= (ret >> 2);
+		}
+		else
+		{
 			vba_work.delay_do_chmask = 0;
 			vba_work.do_channel_mask = true;
 		}
@@ -572,45 +580,51 @@ void xsf_term(void)
 	load_term();
 }
 
-void ChMaskInit() {
-  mp2k_init(&vba_work.mp2k);
-  vba_work.do_channel_mask = true;
-  vba_work.channel_mask = 0x0000;
-  vba_work.ch_volume = 0x0100;
+void ChMaskInit()
+{
+	mp2k_init(&vba_work.mp2k);
+	vba_work.do_channel_mask = true;
+	vba_work.channel_mask = 0x0000;
+	vba_work.ch_volume = 0x0100;
 }
 
 extern "C" {
-#define __api_attr  __stdcall
-uint32_t __api_attr GetChannelCount() {
-  const uint32_t GBA_HW_SOUND_CHANNEL = 6;  // sq1, 2, WM, noise, PCM1, PCM2
-  return GBA_HW_SOUND_CHANNEL + (vba_work.mp2k.enable ? 16 : 0);
+#define __api_attr __stdcall
+uint32_t __api_attr GetChannelCount()
+{
+	const uint32_t GBA_HW_SOUND_CHANNEL = 6; // sq1, 2, WM, noise, PCM1, PCM2
+	return GBA_HW_SOUND_CHANNEL + (vba_work.mp2k.enable ? 16 : 0);
 }
 
-void  __api_attr SetChannelMaskVolume(uint32_t volume) {
-  vba_work.ch_volume = static_cast<uint16_t>(volume >> 16);
-  vba_work.do_channel_mask = true;
+void __api_attr SetChannelMaskVolume(uint32_t volume)
+{
+	vba_work.ch_volume = static_cast<uint16_t>(volume >> 16);
+	vba_work.do_channel_mask = true;
 }
 
-void __api_attr SetChannelMask(uint32_t chmask1, uint32_t reserved1, uint32_t reserved2,
-                    uint32_t reserved3) {
-  /* chmask1: 
-		bit0-3: GB sq1, sq2, WM, noise
-		bit4-5: pcmA, pcmB
-		bit6-21: mp2k 16ch
-  */
-  vba_work.channel_mask = static_cast<uint16_t>((chmask1>>6) & 0xFFFF);
-  dwChannelMute = chmask1 & 0x3F;
-  vba_work.do_channel_mask = true;
+void __api_attr SetChannelMask(uint32_t chmask1, uint32_t reserved1,
+							   uint32_t reserved2, uint32_t reserved3)
+{
+	/* chmask1:
+				  bit0-3: GB sq1, sq2, WM, noise
+				  bit4-5: pcmA, pcmB
+				  bit6-21: mp2k 16ch
+	*/
+	vba_work.channel_mask = static_cast<uint16_t>((chmask1 >> 6) & 0xFFFF);
+	dwChannelMute = chmask1 & 0x3F;
+	vba_work.do_channel_mask = true;
 }
 
 #include <vbam/apu/Gb_Apu.h>
 
-struct SoundStatusGba {
+struct SoundStatusGba
+{
 	uint8_t dmg_reg[0x30];
 	uint8_t agb_extend_wm[0x10];
 
 	union {
-		struct {
+		struct
+		{
 			uint8_t mp2k_enable;
 			uint8_t mp2k_track_count;
 			uint8_t mp2k_mp_idx;
@@ -628,35 +642,39 @@ struct SoundStatusGba {
 	CgbChannel cgb_ch[GBA_CGB_CH_MAX];
 };
 
-size_t __api_attr DumpSoundStatus(uint8_t* buf, size_t size){
-	if(size < sizeof(SoundStatusGba) || !buf){
+size_t __api_attr DumpSoundStatus(uint8_t *buf, size_t size)
+{
+	if (size < sizeof(SoundStatusGba) || !buf)
+	{
 		return 0;
 	}
 	auto sound_stat = (SoundStatusGba *)buf;
 
-        const size_t dmg_reg_size =
-            sizeof(sound_stat->dmg_reg) + sizeof(sound_stat->agb_extend_wm);
-        for (size_t i = 0; i < dmg_reg_size; i++) {
-          sound_stat->dmg_reg[i] =
-              vba_work.core.gb_apu->read_register_backdoor(0xff10 + i);
-        }
+	const size_t dmg_reg_size =
+		sizeof(sound_stat->dmg_reg) + sizeof(sound_stat->agb_extend_wm);
+	for (size_t i = 0; i < dmg_reg_size; i++)
+	{
+		sound_stat->dmg_reg[i] =
+			vba_work.core.gb_apu->read_register_backdoor(0xff10 + i);
+	}
 
-        sound_stat->mp2k_enable = vba_work.mp2k.enable;
-        if (sound_stat->mp2k_enable) {
-          sound_stat->mp2k_song_no = vba_work.mp2k.song_no;
-          sound_stat->mp2k_song_max = vba_work.mp2k.song_table_max;
-          sound_stat->mp2k_mp_idx = vba_work.mp2k.mp_index;
+	sound_stat->mp2k_enable = vba_work.mp2k.enable;
+	if (sound_stat->mp2k_enable)
+	{
+		sound_stat->mp2k_song_no = vba_work.mp2k.song_no;
+		sound_stat->mp2k_song_max = vba_work.mp2k.song_table_max;
+		sound_stat->mp2k_mp_idx = vba_work.mp2k.mp_index;
 
-          sound_stat->mp2k_track_count =
-              mp2k_dump_track(&vba_work.mp2k, sound_stat->mpt);
+		sound_stat->mp2k_track_count =
+			mp2k_dump_track(&vba_work.mp2k, sound_stat->mpt);
 
-          mp2k_update_sound_info_address(&vba_work.mp2k, sound_stat->mpt,
-                                         sound_stat->mp2k_track_count);
-          sound_stat->mp2k_sound_channel_offset = mp2k_dump_sound_channel(
-              &vba_work.mp2k, sound_stat->sound_channels);
-          sound_stat->mp2k_cgb_channel_offset =
-              mp2k_dump_cgb_channel(&vba_work.mp2k, sound_stat->cgb_ch);
-        }
-        return sizeof(SoundStatusGba);
+		mp2k_update_sound_info_address(&vba_work.mp2k, sound_stat->mpt,
+									   sound_stat->mp2k_track_count);
+		sound_stat->mp2k_sound_channel_offset =
+			mp2k_dump_sound_channel(&vba_work.mp2k, sound_stat->sound_channels);
+		sound_stat->mp2k_cgb_channel_offset =
+			mp2k_dump_cgb_channel(&vba_work.mp2k, sound_stat->cgb_ch);
+	}
+	return sizeof(SoundStatusGba);
 }
-}
+} // extern "C"
