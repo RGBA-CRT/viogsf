@@ -628,11 +628,12 @@ struct SoundStatusGba
 			uint8_t mp2k_enable;
 			uint8_t mp2k_track_count;
 			uint8_t mp2k_mp_idx;
-			uint8_t dummy_;
+			uint8_t sound_info_reverb;
 			uint16_t mp2k_song_no;
 			uint16_t mp2k_song_max;
 			uint32_t mp2k_sound_channel_offset;
 			uint32_t mp2k_cgb_channel_offset;
+			uint32_t sound_info_pcm_freq;
 		};
 		uint8_t dummy[0x20];
 	};
@@ -674,6 +675,9 @@ size_t __api_attr DumpSoundStatus(uint8_t *buf, size_t size)
 			mp2k_dump_sound_channel(&vba_work.mp2k, sound_stat->sound_channels);
 		sound_stat->mp2k_cgb_channel_offset =
 			mp2k_dump_cgb_channel(&vba_work.mp2k, sound_stat->cgb_ch);
+
+		sound_stat->sound_info_pcm_freq = vba_work.mp2k.pcm_freq;
+		sound_stat->sound_info_reverb = vba_work.mp2k.reverb;
 	}
 	return sizeof(SoundStatusGba);
 }

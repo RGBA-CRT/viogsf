@@ -25,6 +25,8 @@ struct mp2kChMskHandle
 	uint32_t p_sound_channel_gba;
 	const void *p_cgb_channel_pc;
 	uint32_t p_cgb_channel_gba;
+	uint32_t pcm_freq;
+	uint8_t reverb;
 };
 
 void mp2k_search(struct mp2kChMskHandle *handle, const void *rom,
@@ -181,7 +183,12 @@ static_assert(sizeof(CgbChannel) == 0x40);
 struct SoundInfo
 {
 	uint32_t ident;
-	uint8_t dummy[12];
+	uint8_t dummy0;
+	uint8_t reverb;
+	uint8_t maxChans;
+	uint8_t masterVolume;
+
+	uint8_t dummy1[8];
 
 	uint32_t pcmSamplesPerVBlank;
 	uint32_t pcmFreq;

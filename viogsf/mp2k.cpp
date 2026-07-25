@@ -579,15 +579,18 @@ bool mp2k_update_sound_info_address(struct mp2kChMskHandle *handle,
 			// RAM address over.
 			return true;
 		}
+
 		SoundInfo *si =
 			(SoundInfo *)((intptr_t)dump_ram_addr - SOUND_CHANNEL_ARRAY_OFFSET);
-		if (si->ident == MP2K_IDENT)
+		if (si->ident != MP2K_IDENT)
 		{
-			// IDENTが見つかったら、次回からはキャッシュした値を使う。
-			dlog("%s: SoundInfo found. cached. p_gba=%x\n", __func__,
-				 handle->p_sound_channel_gba);
-			handle->sound_info_found = true;
+			return true;
 		}
+
+		// IDENTが見つかったら、次回からはキャッシュした値を使う。
+		dlog("%s: SoundInfo found. cached. p_gba=%x\n", __func__,
+			 handle->p_sound_channel_gba);
+		handle->sound_info_found = true;
 
 		uint32_t *cgb_addr = CPUGetAddress(handle->gba, si->p_cgb_ch);
 		if (!cgb_addr)
@@ -598,6 +601,9 @@ bool mp2k_update_sound_info_address(struct mp2kChMskHandle *handle,
 
 		handle->p_cgb_channel_gba = si->p_cgb_ch;
 		handle->p_cgb_channel_pc = cgb_addr;
+
+		handle->pcm_freq = si->pcmFreq;
+		handle->reverb = si->reverb;
 
 		return true;
 	}
